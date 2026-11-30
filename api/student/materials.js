@@ -7,7 +7,9 @@ const { createClient } = require("@supabase/supabase-js");
 const BUCKET = "student-materials";
 const MIME_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
-const MAX_TEXT_LENGTH = 12000;
+const MAX_TEXT_LENGTH = 40000;
+// The database limit until supabase/student_materials_longer_text.sql has been applied.
+const LEGACY_TEXT_LENGTH = 12000;
 
 function config() {
   const url = process.env.SUPABASE_URL;
@@ -21,7 +23,7 @@ async function readBody(request) {
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > 65000) throw new RangeError("Request is too large.");
+    if (size > 160000) throw new RangeError("Request is too large.");
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
@@ -315,11 +317,25 @@ module.exports = async function studentMaterialsHandler(request, response) {
           mime_type: mimeType,
           extracted_text: extractedText,
         };
+        let insertError = null;
         try {
           await rest(supabase, "student_materials", "", { method: "POST", body: row, prefer: "return=minimal" });
         } catch (error) {
+          insertError = error;
+          // 23514 = check violation: the database still has the old 12,000-character limit.
+          // Save what fits rather than losing the upload.
+          if (error.code === "23514" && extractedText.length > LEGACY_TEXT_LENGTH) {
+            try {
+              await rest(supabase, "student_materials", "", { method: "POST", body: { ...row, extracted_text: extractedText.slice(0, LEGACY_TEXT_LENGTH) }, prefer: "return=minimal" });
+              insertError = null;
+            } catch (retryError) {
+              insertError = retryError;
+            }
+          }
+        }
+        if (insertError) {
           await removeStorage(supabase, path).catch(() => {});
-          throw error;
+          throw insertError;
         }
         return sendJson(response, 201, { ok: true });
       }

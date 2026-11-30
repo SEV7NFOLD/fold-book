@@ -2654,3 +2654,77 @@ body.host-mode .admin-portal-content { max-width: 900px; width: 100%; margin: 0 
   .auth-panel { padding: 18px 16px 22px; }
   .auth-v2 .auth-actions .results-submit { max-width: none; }
 }
+
+/* ==========================================================================
+   Dr. Eco chat: room to breathe.
+   Earlier layers boxed the conversation into a short scroll window and put a bubble, an
+   avatar and a border around every message. This last layer lets the conversation use the
+   screen: Dr. Eco's replies are plain text on the page, the student's are soft bubbles,
+   and the composer is one calm bar. IDs and classes the script relies on are unchanged.
+   ========================================================================== */
+#chat.chat-section { width: min(100%, 860px); padding: 6px 20px 36px; }
+#chat .chat-header { margin: 0; padding: 4px 0 12px; border: 0; }
+
+#chat .chat-messages {
+  display: flex; flex-direction: column; gap: 30px;
+  min-height: 320px; max-height: none;
+  height: clamp(340px, calc(100vh - 320px), 980px);
+  height: clamp(340px, calc(100dvh - 320px), 980px);
+  padding: 20px 2px 28px; border: 0; border-radius: 0; background: transparent;
+  overscroll-behavior: contain;
+}
+#chat .chat-message { width: auto; max-width: 100%; padding: 0; border: 0; background: transparent; }
+#chat .chat-message.has-avatar, #chat .user-message.has-avatar { display: block; }
+#chat .chat-message .message-avatar { display: none; }
+
+/* Dr. Eco: plain text, a comfortable reading column */
+#chat .assistant-message { align-self: flex-start; width: 100%; max-width: 68ch; }
+#chat .assistant-message p {
+  padding: 0; border-radius: 0; background: none; color: var(--fb-color-text);
+  font-size: 16.5px; line-height: 1.8; letter-spacing: .005em;
+}
+#chat .assistant-message p strong { color: #fff; font-weight: 700; }
+#chat .eco-bullet { display: flex; gap: .7em; margin: .55em 0; }
+#chat .eco-bullet-mark { flex: 0 0 1.3em; color: var(--fb-color-lime); font-weight: 700; text-align: right; }
+#chat .eco-bullet-text { min-width: 0; }
+
+/* The student: a soft bubble, not a box */
+#chat .user-message { align-self: flex-end; max-width: min(80%, 520px); }
+#chat .user-message p {
+  padding: 12px 18px; border-radius: 22px 22px 6px 22px; background: #2a2142; color: #f3eefc;
+  font-size: 16px; line-height: 1.6;
+}
+
+/* Small controls stay out of the way */
+#chat .listen-button { min-height: 28px; margin: 10px 0 0; padding: 0 8px 0 4px; border-color: transparent; background: none; opacity: .75; font-size: 12.5px; }
+#chat .listen-button:hover, #chat .listen-button[data-state="playing"] { opacity: 1; }
+#chat .module-return-button { margin: 14px 0 0; }
+#chat .chat-context-note {
+  align-self: center; padding: 6px 14px; border: 1px solid var(--fb-color-border); border-radius: 999px;
+  background: transparent; color: var(--fb-color-muted); font-size: 12.5px; line-height: 1.4;
+}
+
+/* Suggestions: one quiet, scrollable line */
+#chat .chat-prompts { display: flex; flex-wrap: nowrap; gap: 8px; margin: 0 0 12px; padding: 2px 0; overflow-x: auto; scrollbar-width: none; }
+#chat .chat-prompts::-webkit-scrollbar { display: none; }
+#chat .prompt-chip {
+  flex: 0 0 auto; min-height: 36px; padding: 0 14px; border-color: var(--fb-color-border); border-radius: 999px;
+  background: transparent; box-shadow: none; color: var(--fb-color-muted); font-size: 13.5px; font-weight: 600; white-space: nowrap;
+}
+#chat .prompt-chip:hover { border-color: var(--fb-color-lime-edge); color: var(--fb-color-lime); }
+
+/* Composer: one bar. "Quiz me" lives in the suggestions, so the extra button goes. */
+#chat .chat-composer { padding: 8px 8px 8px 10px; border-radius: 28px; box-shadow: 0 8px 28px rgb(0 0 0 / 28%); }
+#chat .chat-composer input { height: 48px; padding: 0 8px; font-size: 16.5px; }
+#chat .chat-composer .results-submit[type="submit"] { height: 44px; padding: 0 22px; }
+#chat .chat-composer .quiz-launch { display: none; }
+#chat .chat-attachment-chip { margin: 0 0 10px; }
+#chat .chat-disclaimer { margin: 12px 4px 0; opacity: .7; }
+
+@media (max-width: 760px) {
+  #chat.chat-section { padding: 2px 14px 20px; }
+  #chat .chat-messages { gap: 26px; height: clamp(280px, calc(100vh - 350px), 900px); height: clamp(280px, calc(100dvh - 350px), 900px); padding-top: 14px; }
+  #chat .assistant-message { max-width: 100%; }
+  #chat .assistant-message p { font-size: 16px; line-height: 1.75; }
+  #chat .user-message { max-width: 88%; }
+}

@@ -8,6 +8,8 @@ const MAX_REQUEST_BYTES = 24 * 1024;
 const MAX_IMAGE_BASE64 = 1_400_000;
 const MAX_BODY_BYTES = MAX_REQUEST_BYTES + MAX_IMAGE_BASE64 + 4096;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+// A scanned PDF goes in as a few page images. MAX_IMAGE_BASE64 is the total across all of them.
+const MAX_IMAGES = 3;
 const REQUEST_TIMEOUT_MS = 30000;
 
 function sendJson(response, status, body) {
@@ -161,14 +163,16 @@ function validatePayload(payload) {
   if (!Array.isArray(instruction) || instruction.length !== 1 || !Array.isArray(contents) || contents.length !== 1) return false;
   if (!instruction.every((part) => typeof part?.text === "string" && part.text.length <= 4000)) return false;
   const userContent = contents[0];
-  if (userContent?.role !== "user" || !Array.isArray(userContent.parts) || ![1, 2].includes(userContent.parts.length)) return false;
+  if (userContent?.role !== "user" || !Array.isArray(userContent.parts) || userContent.parts.length < 1 || userContent.parts.length > 1 + MAX_IMAGES) return false;
   const question = userContent.parts[0]?.text;
   if (typeof question !== "string" || question.length === 0 || question.length > 20000) return false;
-  if (userContent.parts.length === 2) {
-    const image = userContent.parts[1]?.inlineData;
-    if (!image || Object.keys(userContent.parts[1]).length !== 1) return false;
+  let imageBase64Total = 0;
+  for (const part of userContent.parts.slice(1)) {
+    const image = part?.inlineData;
+    if (!image || Object.keys(part).length !== 1) return false;
     if (!IMAGE_TYPES.has(image.mimeType) || typeof image.data !== "string") return false;
-    if (image.data.length > MAX_IMAGE_BASE64 || !/^[A-Za-z0-9+/=]+$/.test(image.data)) return false;
+    imageBase64Total += image.data.length;
+    if (imageBase64Total > MAX_IMAGE_BASE64 || !/^[A-Za-z0-9+/=]+$/.test(image.data)) return false;
   }
   return true;
 }
