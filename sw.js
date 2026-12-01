@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "foldbook-shell-v29";
+const CACHE_NAME = "foldbook-shell-v33";
 const SHELL_FILES = [
   "/",
   "/index.html",
@@ -11,6 +11,7 @@ const SHELL_FILES = [
   "/assets/brand/eco-avatar.svg",
   "/assets/css/design-tokens.css",
   "/assets/css/styles.css",
+  "/assets/js/math-renderer.js",
   "/assets/js/app.js",
   "/assets/js/live-quiz.js",
   "/assets/js/pwa.js",

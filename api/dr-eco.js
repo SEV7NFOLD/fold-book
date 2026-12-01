@@ -3,11 +3,13 @@
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 const MAX_REQUEST_BYTES = 24 * 1024;
-// A chat message may carry one photo for Dr. Eco to read. The photo is limited separately;
-// the text of the request keeps the 24 KB limit.
+// Chat messages may include photos, scanned pages, or one short voice note.
+// Media has its own size cap; text keeps the 24 KB limit.
 const MAX_IMAGE_BASE64 = 1_400_000;
-const MAX_BODY_BYTES = MAX_REQUEST_BYTES + MAX_IMAGE_BASE64 + 4096;
+const MAX_AUDIO_BASE64 = 1_400_000;
+const MAX_BODY_BYTES = MAX_REQUEST_BYTES + MAX_IMAGE_BASE64 + MAX_AUDIO_BASE64 + 4096;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const AUDIO_TYPES = new Set(["audio/webm", "audio/mp4", "audio/ogg", "audio/wav", "audio/mpeg", "audio/mp3", "audio/aac", "audio/m4a", "audio/opus"]);
 // A scanned PDF goes in as a few page images. MAX_IMAGE_BASE64 is the total across all of them.
 const MAX_IMAGES = 3;
 const REQUEST_TIMEOUT_MS = 30000;
@@ -51,7 +53,8 @@ async function readBody(request) {
 // Natural-sounding "Listen" playback: Gemini text-to-speech with the same voices as
 // Dr. Eco's live calls. Lives in this function because the Vercel Hobby plan allows
 // only 12 serverless functions and FoldBook already uses all of them.
-const TTS_MODEL = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts";
+const TTS_MODEL = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"].includes(process.env.GEMINI_TTS_MODEL)
+  ? process.env.GEMINI_TTS_MODEL : "gemini-3.8-flash-lite-tts";
 const TTS_VOICES = new Set(["Orus", "Kore", "Aoede", "Leda", "Puck", "Charon", "Fenrir", "Zephyr"]);
 const TTS_MAX_CHARS = 2400;
 // An older Nigerian lecturer talking to one student: natural educated Nigerian English,
@@ -99,24 +102,25 @@ async function handleTts(payload, apiKey, response) {
     return;
   }
   const voice = TTS_VOICES.has(payload.voice) ? payload.voice : "Orus";
-  // Newer TTS models take voiceConfig.voice; preview/2.5 models take prebuiltVoiceConfig.
-  const legacyVoiceConfig = /preview|2\.5/.test(TTS_MODEL);
+  // Gemini 3.8 TTS uses the Interactions API. Its generateContent-shaped
+  // speechConfig request is rejected even though the model name is valid.
   const body = {
-    contents: [{
-      role: "user",
-      parts: legacyVoiceConfig
-        ? [{ text: `${TTS_STYLE}. Read this aloud: ${text}` }]
-        : [{ text, speech_metadata: { style: TTS_STYLE } }],
+    model: TTS_MODEL,
+    input: [{
+      type: "user_input",
+      content: [{
+        type: "text",
+        text,
+        annotations: [{ type: "speech_metadata", style: TTS_STYLE }],
+      }],
     }],
-    generationConfig: {
-      responseModalities: ["AUDIO"],
-      speechConfig: { voiceConfig: legacyVoiceConfig ? { prebuiltVoiceConfig: { voiceName: voice } } : { voice } },
-    },
+    response_format: { type: "audio", mime_type: "audio/wav", sample_rate: 24000 },
+    generation_config: { speech_config: [{ voice }] },
   };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), TTS_TIMEOUT_MS);
   try {
-    const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${TTS_MODEL}:generateContent`, {
+    const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify(body),
@@ -130,13 +134,16 @@ async function handleTts(payload, apiKey, response) {
       sendJson(response, 502, { error: `Speech generation failed (${upstream.status}).` });
       return;
     }
-    const part = JSON.parse(responseText)?.candidates?.[0]?.content?.parts?.find((item) => item?.inlineData?.data);
-    if (!part) {
+    const result = JSON.parse(responseText);
+    const audioPart = result?.steps?.filter((step) => step?.type === "model_output")
+      .flatMap((step) => step.content || [])
+      .find((item) => item?.type === "audio" && typeof item.data === "string");
+    if (!audioPart) {
       sendJson(response, 502, { error: "Speech generation returned no audio." });
       return;
     }
-    const mimeType = String(part.inlineData.mimeType || "").toLowerCase();
-    let audio = Buffer.from(part.inlineData.data, "base64");
+    const mimeType = String(audioPart.mime_type || audioPart.mimeType || "audio/wav").toLowerCase();
+    let audio = Buffer.from(audioPart.data, "base64");
     if (!(audio.length > 12 && audio.toString("ascii", 0, 4) === "RIFF")) {
       const rate = Number(mimeType.match(/rate=(\d+)/)?.[1] || 24000);
       audio = pcmToWav(audio, rate);
@@ -163,16 +170,24 @@ function validatePayload(payload) {
   if (!Array.isArray(instruction) || instruction.length !== 1 || !Array.isArray(contents) || contents.length !== 1) return false;
   if (!instruction.every((part) => typeof part?.text === "string" && part.text.length <= 4000)) return false;
   const userContent = contents[0];
-  if (userContent?.role !== "user" || !Array.isArray(userContent.parts) || userContent.parts.length < 1 || userContent.parts.length > 1 + MAX_IMAGES) return false;
+  if (userContent?.role !== "user" || !Array.isArray(userContent.parts) || userContent.parts.length < 1 || userContent.parts.length > 1 + MAX_IMAGES + 1) return false;
   const question = userContent.parts[0]?.text;
   if (typeof question !== "string" || question.length === 0 || question.length > 20000) return false;
   let imageBase64Total = 0;
+  let audioBase64Total = 0;
+  let audioCount = 0;
   for (const part of userContent.parts.slice(1)) {
-    const image = part?.inlineData;
-    if (!image || Object.keys(part).length !== 1) return false;
-    if (!IMAGE_TYPES.has(image.mimeType) || typeof image.data !== "string") return false;
-    imageBase64Total += image.data.length;
-    if (imageBase64Total > MAX_IMAGE_BASE64 || !/^[A-Za-z0-9+/=]+$/.test(image.data)) return false;
+    const media = part?.inlineData;
+    if (!media || Object.keys(part).length !== 1 || typeof media.data !== "string"
+      || !/^[A-Za-z0-9+/=]+$/.test(media.data)) return false;
+    if (IMAGE_TYPES.has(media.mimeType)) {
+      imageBase64Total += media.data.length;
+      if (imageBase64Total > MAX_IMAGE_BASE64) return false;
+    } else if (AUDIO_TYPES.has(media.mimeType)) {
+      audioCount += 1;
+      audioBase64Total += media.data.length;
+      if (audioCount > 1 || audioBase64Total > MAX_AUDIO_BASE64) return false;
+    } else return false;
   }
   return true;
 }
@@ -180,8 +195,9 @@ function validatePayload(payload) {
 // Size of the request without the photo, which has its own limit.
 function textBytes(payload) {
   const parts = payload?.contents?.[0]?.parts;
-  if (!Array.isArray(parts) || parts.length < 2 || !parts[1]?.inlineData) return Buffer.byteLength(JSON.stringify(payload));
-  return Buffer.byteLength(JSON.stringify({ ...payload, contents: [{ ...payload.contents[0], parts: [parts[0]] }] }));
+  if (!Array.isArray(parts) || !parts.some((part) => part?.inlineData)) return Buffer.byteLength(JSON.stringify(payload));
+  const textParts = parts.filter((part) => !part?.inlineData);
+  return Buffer.byteLength(JSON.stringify({ ...payload, contents: [{ ...payload.contents[0], parts: textParts }] }));
 }
 
 module.exports = async function drEcoHandler(request, response) {

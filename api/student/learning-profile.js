@@ -143,6 +143,37 @@ function cleanModuleAttempts(value) {
   }));
 }
 
+function cleanChatSessions(value) {
+  if (!Array.isArray(value)) return [];
+  const sessions = [];
+  let totalBytes = 0;
+  for (const raw of value.slice(0, 20)) {
+    if (!raw || typeof raw !== "object" || !/^[a-z0-9_-]{8,80}$/i.test(String(raw.id || "")) || !Array.isArray(raw.messages)) continue;
+    const messages = raw.messages.slice(-30).map((message) => ({
+      role: message?.role === "user" ? "user" : message?.role === "assistant" ? "assistant" : "",
+      text: typeof message?.text === "string" ? message.text.trim().slice(0, 3000) : "",
+    })).filter((message) => message.role && message.text);
+    if (!messages.length) continue;
+    const courseCode = cleanText(raw.courseCode, 12).toUpperCase();
+    const candidate = {
+      id: String(raw.id),
+      title: cleanText(raw.title, 80) || "New conversation",
+      updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : Date.now(),
+      courseCode: COURSE_CODE.test(courseCode) ? courseCode : "",
+      topicCourse: cleanText(raw.topicCourse, 80),
+      messages,
+    };
+    while (candidate.messages.length > 2 && Buffer.byteLength(JSON.stringify(candidate)) + totalBytes > 280000) {
+      candidate.messages.shift();
+    }
+    const size = Buffer.byteLength(JSON.stringify(candidate));
+    if (size + totalBytes > 280000) break;
+    sessions.push(candidate);
+    totalBytes += size;
+  }
+  return sessions;
+}
+
 function cleanStudentState(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const studyPaths = {};
@@ -206,6 +237,7 @@ function cleanStudentState(value) {
       activityDays: Array.isArray(accountStats.activityDays)
         ? accountStats.activityDays.filter((day) => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)).slice(-35) : [],
     },
+    chatSessions: cleanChatSessions(value.chatSessions),
   };
 }
 
@@ -216,6 +248,7 @@ function mergeStudentState(existing, mode, courseCode, completed, attempts, path
     learnerProfile: { goal: "", difficulties: "", note: "", pace: "balanced" }, onboardingComplete: false, migrationComplete: false,
     accountStatsReady: false,
     accountStats: { xp: 0, gems: 0, streak: 0, fuel: 100, referralCount: 0, referralRewardClaimed: false, demoPassExpiresAt: 0, examRewardClaimed: false, lastStudyDate: "", activityDays: [] },
+    chatSessions: [],
   };
   if (mode === "finish_import") return { ...current, activeCourse: courseCode, migrationComplete: true };
   const next = { ...current, activeCourse: courseCode };
@@ -310,6 +343,26 @@ module.exports = async function learningProfileHandler(request, response) {
   let payload;
   try { payload = await readBody(request); }
   catch (error) { return sendJson(response, error instanceof RangeError ? 413 : 400, { error: "Enter a valid learning profile." }); }
+  if (payload?.action === "chat-history") {
+    const operation = payload.operation;
+    if (!["load", "save"].includes(operation)) return sendJson(response, 400, { error: "Choose a valid chat history action." });
+    try {
+      const existingRows = await databaseRequest(database, `?select=study_state&reg_number=eq.${regNumber}&limit=1`);
+      const existingState = existingRows?.[0]?.study_state && typeof existingRows[0].study_state === "object"
+        ? existingRows[0].study_state : {};
+      if (operation === "load") return sendJson(response, 200, { sessions: cleanChatSessions(existingState.chatSessions) });
+      const sessions = cleanChatSessions(payload.sessions);
+      const studyState = { ...existingState, chatSessions: sessions };
+      await databaseRequest(database, "?on_conflict=reg_number", {
+        method: "POST",
+        body: { reg_number: session.registration, study_state: studyState, updated_at: new Date().toISOString() },
+      });
+      return sendJson(response, 200, { ok: true, sessions });
+    } catch (error) {
+      console.error("Student Dr. Eco chat history operation failed:", error.message);
+      return sendJson(response, 503, { error: "Could not sync your chat history. Check your connection and try again." });
+    }
+  }
   if (payload?.action === "leaderboard") {
     try {
       return sendJson(response, 200, await leaderboard(database, session.registration, payload.scope));
