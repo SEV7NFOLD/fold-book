@@ -2792,8 +2792,9 @@ body.host-mode .admin-portal-content { max-width: 900px; width: 100%; margin: 0 
 #chat .chat-message-action:hover, #chat .chat-message-action:focus-visible { border-color: var(--fb-color-border); color: var(--fb-color-lime); }
 #chat .chat-message-action svg { width: 16px; height: 16px; }
 #chat .chat-message-action[disabled] { opacity: .55; cursor: progress; }
-#chat .chat-message-action[aria-busy="true"] svg { animation: chat-audio-wait 1s linear infinite; }
-@keyframes chat-audio-wait { to { transform: rotate(360deg); } }
+#chat .chat-message-action[aria-busy="true"] svg { animation: chat-audio-bounce .78s cubic-bezier(.36,.07,.19,.97) infinite; transform-origin: 50% 80%; }
+@keyframes chat-audio-bounce { 0%, 100% { transform: translateY(0) scale(1); } 38% { transform: translateY(-4px) scale(1.08); } 68% { transform: translateY(0) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { #chat .chat-message-action[aria-busy="true"] svg { animation: none; } }
 @media (max-width: 760px) {
   #chat .assistant-message > .chat-message-tools { grid-column: 2; justify-self: start; }
   #chat .user-message > .chat-message-tools { grid-column: 1; justify-self: end; }
@@ -2836,3 +2837,9 @@ body.host-mode .admin-portal-content { max-width: 900px; width: 100%; margin: 0 
   #chat .chat-composer .chat-voice-note-button { flex-basis: 36px; width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
   #chat .chat-composer .results-submit[type="submit"] { height: 38px; min-height: 38px; padding: 0 14px; }
 }
+#chat .eco-table-scroll { display: block; max-width: 100%; margin: 12px 0 16px; overflow-x: auto; overscroll-behavior-x: contain; border: 1px solid var(--fb-color-border); border-radius: 12px; background: var(--fb-color-surface); }
+#chat .eco-markdown-table { width: 100%; min-width: 420px; border-collapse: collapse; color: var(--fb-color-text); font-size: 14px; line-height: 1.45; }
+#chat .eco-markdown-table th, #chat .eco-markdown-table td { padding: 10px 13px; border-bottom: 1px solid var(--fb-color-border); text-align: left; vertical-align: top; }
+#chat .eco-markdown-table th { background: var(--fb-color-surface-2); color: var(--fb-color-lime); font-weight: 750; white-space: nowrap; }
+#chat .eco-markdown-table tbody tr:last-child td { border-bottom: 0; }
+@media (max-width: 520px) { #chat .eco-markdown-table { min-width: 380px; font-size: 13px; } }
