@@ -3804,8 +3804,10 @@ async function activateChatHistoryOwner() {
   if (!owner) return;
   const requestOwner = owner;
   const input = document.querySelector("#chatInput");
+  const newChatButton = document.querySelector("#chatHistoryNew");
   const composerControls = [...(document.querySelector("#chatForm")?.querySelectorAll("button, input, textarea") || [])];
   composerControls.forEach((control) => { control.disabled = true; });
+  if (newChatButton) newChatButton.disabled = true;
   if (input) input.placeholder = "Loading your account chats…";
   const legacyKey = legacyChatHistoryKey(owner);
   const promise = (async () => {
@@ -3857,8 +3859,10 @@ async function activateChatHistoryOwner() {
     } finally {
       if (chatHistoryOwner === requestOwner) {
         composerControls.forEach((control) => { control.disabled = false; });
+        if (newChatButton) newChatButton.disabled = false;
         if (input) input.placeholder = "Message Dr. Eco…";
         chatHistoryLoadPromise = null;
+        if (!document.querySelector("#chatHistoryLayer")?.hidden) renderChatHistoryList();
       }
     }
   })();
@@ -3874,7 +3878,9 @@ function renderChatHistoryList() {
   if (!sessions.length) {
     const empty = document.createElement("p");
     empty.className = "chat-history-empty";
-    empty.textContent = "Your account conversations will appear here.";
+    empty.textContent = chatHistoryOwner && !chatHistoryLoaded
+      ? "Loading your account conversations…"
+      : "Your account conversations will appear here.";
     list.append(empty);
     return;
   }
@@ -3907,7 +3913,13 @@ document.querySelector("#chatHistoryToggle")?.addEventListener("click", () => {
 document.querySelector("#chatHistoryClose")?.addEventListener("click", () => {
   document.querySelector("#chatHistoryLayer").hidden = true;
 });
-document.querySelector("#chatHistoryNew")?.addEventListener("click", () => {
+document.querySelector("#chatHistoryNew")?.addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  if (chatHistoryOwner && !chatHistoryLoaded) {
+    button.disabled = true;
+    if (chatHistoryLoadPromise) await chatHistoryLoadPromise;
+    if (!chatHistoryLoaded) { button.disabled = false; return; }
+  }
   resetChatConversation();
   document.querySelector("#chatHistoryLayer").hidden = true;
   document.querySelector("#chatInput")?.focus({ preventScroll: true });
