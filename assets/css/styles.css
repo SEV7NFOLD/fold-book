@@ -2728,3 +2728,60 @@ body.host-mode .admin-portal-content { max-width: 900px; width: 100%; margin: 0 
   #chat .assistant-message p { font-size: 16px; line-height: 1.75; }
   #chat .user-message { max-width: 88%; }
 }
+
+
+/* Dr. Eco technical answers: responsive equations and accessible, lightweight graph cards. */
+#chat .assistant-message p { white-space: pre-wrap; overflow-wrap: anywhere; }
+#chat .assistant-message math { max-width: 100%; font-size: clamp(15px, 3.8vw, 18px); }
+#chat .assistant-message mjx-container[display="true"] { max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 7px 0; }
+#chat .eco-plot { display: grid; gap: 8px; min-width: 0; margin: 10px 0; padding: 10px; overflow-x: auto; border: 1px solid var(--fb-color-border); border-radius: 14px; background: var(--fb-color-surface); }
+#chat .eco-plot svg { display: block; width: 100%; min-width: 300px; height: auto; }
+#chat .eco-plot-grid { stroke: rgb(255 255 255 / 9%); stroke-width: 1; }
+#chat .eco-plot-axis { stroke: rgb(255 255 255 / 56%); stroke-width: 1.4; }
+#chat .eco-plot-series { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+#chat .eco-plot-tick { fill: var(--fb-color-muted); font: 11px var(--fb-font-mono, monospace); }
+#chat .eco-plot-label { fill: var(--fb-color-text); font: 12px var(--fb-font-sans, sans-serif); }
+#chat .eco-plot-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 14px; color: var(--fb-color-muted); font-size: 12px; }
+#chat .eco-plot-caption strong { flex-basis: 100%; color: var(--fb-color-text); }
+#chat .eco-plot-key { display: inline-flex; align-items: center; gap: 6px; }
+#chat .eco-plot-key::before { width: 9px; height: 9px; border-radius: 50%; background: var(--plot-color); content: ""; }
+#chat .eco-plot-error { max-width: 100%; margin: 0; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* A smaller icon dock leaves more room for a conversation while keeping navigation available. */
+@media (max-width: 860px) {
+  body.foldbook-chat-open { --fb-bnav-h: calc(48px + env(safe-area-inset-bottom, 0px)); }
+  body.foldbook-chat-open .bnav { padding: 3px 12px calc(3px + env(safe-area-inset-bottom, 0px)); background: rgb(9 9 9 / 94%); }
+  body.foldbook-chat-open .bnav button { min-height: 36px; padding: 2px; font-size: 0; }
+  body.foldbook-chat-open .bnav button i { font-size: 18px; }
+  body.foldbook-chat-open .bnav .fab { width: 40px; min-width: 40px; height: 40px; min-height: 40px; margin: 0; border-radius: 50%; font-size: 19px; box-shadow: none; }
+  body.foldbook-chat-open .bnav .fab small { display: none; }
+  #chat .chat-messages { gap: 18px; }
+}
+.chat-history-toggle { display: grid; width: 42px; min-width: 42px; height: 42px; place-items: center; border: 1px solid var(--fb-color-border); border-radius: 12px; background: var(--fb-color-surface-2); color: var(--fb-color-text); font-size: 20px; cursor: pointer; }
+.chat-history-layer { position: fixed; z-index: 80; inset: 0; display: flex; justify-content: flex-end; padding: max(12px, env(safe-area-inset-top, 0px)) 12px max(12px, env(safe-area-inset-bottom, 0px)); background: rgb(0 0 0 / 65%); backdrop-filter: blur(7px); }
+.chat-history-layer[hidden] { display: none !important; }
+.chat-history-panel { display: flex; width: min(100%, 460px); height: 100%; flex-direction: column; overflow: hidden; border: 1px solid var(--fb-color-border); border-radius: 20px; background: var(--fb-color-surface); box-shadow: 0 24px 80px rgb(0 0 0 / 48%); }
+.chat-history-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-bottom: 1px solid var(--fb-color-border); }
+.chat-history-header h2 { margin: 0; font-size: 20px; }
+.chat-history-header p, .chat-history-note { margin: 4px 0 0; color: var(--fb-color-muted); font-size: 12px; }
+.chat-history-actions { display: flex; align-items: center; gap: 8px; }
+.chat-history-actions .card-secondary-button { min-height: 38px; padding: 6px 10px; white-space: nowrap; }
+.chat-history-close { width: 38px; min-width: 38px; height: 38px; border: 1px solid var(--fb-color-border); border-radius: 10px; background: transparent; color: var(--fb-color-text); font-size: 22px; cursor: pointer; }
+.chat-history-list { display: grid; align-content: start; gap: 8px; overflow-y: auto; padding: 12px; }
+.chat-history-item { display: grid; gap: 5px; width: 100%; padding: 13px; border: 1px solid var(--fb-color-border); border-radius: 12px; background: var(--fb-color-surface-2); color: var(--fb-color-text); text-align: left; cursor: pointer; }
+.chat-history-item:hover, .chat-history-item:focus-visible { border-color: var(--fb-color-lime-edge); }
+.chat-history-item strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.chat-history-item span { display: -webkit-box; overflow: hidden; color: var(--fb-color-muted); font-size: 12px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.chat-history-item small { color: var(--fb-color-muted); font-size: 10px; }
+.chat-history-empty { margin: 0; padding: 16px; color: var(--fb-color-muted); font-size: 13px; }
+.chat-history-note { margin: auto 16px 14px; line-height: 1.5; }
+#chat .chat-composer textarea { flex: 1 1 0; width: 100%; min-width: 0; min-height: 44px; max-height: 144px; padding: 12px 10px; overflow-y: auto; resize: none; border: 2px solid var(--fb-color-border); border-radius: 14px; background: var(--fb-color-bg); color: var(--fb-color-text); font: inherit; font-size: 15px; line-height: 1.45; }
+#chat .chat-composer textarea:focus { outline: 2px solid color-mix(in srgb, var(--fb-color-lime) 35%, transparent); outline-offset: 1px; }
+@media (max-width: 520px) {
+  #chat .chat-history-layer { justify-content: center; padding: max(10px, env(safe-area-inset-top, 0px)) 8px max(10px, env(safe-area-inset-bottom, 0px)); }
+  #chat .chat-history-panel { width: 100%; border-radius: 16px; }
+  #chat .chat-header-actions { gap: 5px; }
+  #chat .chat-history-toggle, #chat .chat-settings-toggle { width: 38px; min-width: 38px; height: 40px; }
+  #chat .chat-composer textarea { min-height: 42px; padding: 10px 8px; font-size: 16px; }
+  body.foldbook-chat-open { --fb-bnav-h: calc(46px + env(safe-area-inset-bottom, 0px)); }
+}

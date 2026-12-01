@@ -26,6 +26,7 @@
     <script src="/assets/js/eco-talker.js" defer></script>
     <script src="/assets/js/foldbook-ui.js" defer></script>
     <script src="/assets/js/ui-animations.js" defer></script>
+    <script src="/assets/js/math-renderer.js" defer></script>
     <script src="/assets/js/app.js" defer></script>
     <script src="/assets/js/live-quiz.js" defer></script>
     <script src="/assets/js/pwa.js" defer></script>
@@ -223,8 +224,22 @@
           </div>
           <div class="chat-header-actions">
             <button type="button" class="voice-toggle" id="voiceToggle" aria-pressed="false"><svg class="hdr-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.5h2.6l1.4 4-2 1.4a11 11 0 0 0 6.5 6.5l1.4-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Call</span></button>
+            <button type="button" class="chat-history-toggle" id="chatHistoryToggle" aria-label="Open chat history" title="Chat history">◷</button>
             <button type="button" class="chat-settings-toggle" id="chatSettingsToggle" aria-label="Open chat settings" aria-expanded="false" aria-controls="chatSettingsDrawer" title="Chat settings"><svg class="hdr-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2 5.5 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
           </div>
+        </div>
+        <div class="chat-history-layer" id="chatHistoryLayer" hidden>
+          <section class="chat-history-panel" role="dialog" aria-modal="true" aria-labelledby="chatHistoryTitle">
+            <header class="chat-history-header">
+              <div><h2 id="chatHistoryTitle">Your chats</h2><p>Saved on this device</p></div>
+              <div class="chat-history-actions">
+                <button type="button" class="card-secondary-button" id="chatHistoryNew">＋ New chat</button>
+                <button type="button" class="chat-history-close" id="chatHistoryClose" aria-label="Close chat history">×</button>
+              </div>
+            </header>
+            <div class="chat-history-list" id="chatHistoryList"></div>
+            <p class="chat-history-note">Your conversations stay private to this browser and device.</p>
+          </section>
         </div>
         <div class="chat-settings-drawer" id="chatSettingsDrawer" hidden>
           <div class="chat-settings-heading">
@@ -267,11 +282,6 @@
           </details>
         </div>
         <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
-        <div class="chat-prompts" id="chatPrompts">
-          <button type="button" class="prompt-chip" data-action="generate-quiz">Quiz me 📝</button>
-          <button type="button" class="prompt-chip" data-prompt="Explain the most important topic in my notes, simply.">Explain a key topic</button>
-          <button type="button" class="prompt-chip" data-prompt="Give me an exam-style question and mark my answer when I reply.">Exam-style question</button>
-        </div>
         <div class="chat-attachment-chip" id="chatAttachmentChip" hidden>
           <div class="chat-attachment-text"><strong class="chat-attachment-name"></strong><span class="chat-attachment-state" role="status" aria-live="polite"></span></div>
           <button type="button" class="chat-attachment-save">Save</button>
@@ -287,7 +297,7 @@
           </details>
           <input id="chatMaterialPicker" class="chat-material-picker" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp" aria-label="Choose a PDF or photo to add as study material">
           <input id="cameraMaterialPicker" class="chat-material-picker" type="file" accept="image/*" capture="environment" aria-label="Take a photo of study material">
-          <input id="chatInput" type="text" placeholder="Ask Dr. Eco about your course" autocomplete="off" aria-label="Your question">
+          <textarea id="chatInput" rows="1" maxlength="4000" placeholder="Message Dr. Eco…" autocomplete="off" aria-label="Your message"></textarea>
           <button type="submit" class="results-submit">Send</button>
           <button type="button" class="results-submit quiz-launch" id="openTest">Test Me 📝</button>
         </form>

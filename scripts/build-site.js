@@ -48,6 +48,7 @@ const allowedFiles = [
   "assets/css/design-tokens.css",
   "assets/css/styles.css",
   "assets/css/pwa.css",
+  "assets/js/math-renderer.js",
   "assets/js/app.js",
   "assets/js/live-quiz.js",
   "assets/js/mascots.js",
