@@ -3516,6 +3516,14 @@ function renderDrEcoInline(target, line) {
   });
 }
 
+function markdownTableCells(line) {
+  return String(line || "").trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+}
+
+function isMarkdownTableDivider(cells) {
+  return cells.length > 1 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
 function renderDrEcoFormatting(container, text) {
   container.replaceChildren();
   const article = container.closest(".chat-message");
@@ -3543,6 +3551,44 @@ function renderDrEcoFormatting(container, text) {
       }
       container.append(figure);
       previousWasBullet = false;
+      continue;
+    }
+    const tableHeaders = markdownTableCells(rawLine);
+    if (tableHeaders.length > 1 && index + 1 < lines.length
+      && isMarkdownTableDivider(markdownTableCells(lines[index + 1]))) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "eco-table-scroll";
+      const table = document.createElement("table");
+      table.className = "eco-markdown-table";
+      const head = document.createElement("thead");
+      const headerRow = document.createElement("tr");
+      for (const cellText of tableHeaders) {
+        const cell = document.createElement("th");
+        cell.scope = "col";
+        renderDrEcoInline(cell, cellText);
+        headerRow.append(cell);
+      }
+      head.append(headerRow);
+      table.append(head);
+      const body = document.createElement("tbody");
+      index += 2;
+      while (index < lines.length && lines[index].includes("|") && lines[index].trim()) {
+        const cells = markdownTableCells(lines[index]);
+        if (cells.length < 2) break;
+        const row = document.createElement("tr");
+        for (let column = 0; column < tableHeaders.length; column += 1) {
+          const cell = document.createElement("td");
+          renderDrEcoInline(cell, cells[column] || "");
+          row.append(cell);
+        }
+        body.append(row);
+        index += 1;
+      }
+      table.append(body);
+      wrapper.append(table);
+      container.append(wrapper);
+      previousWasBullet = false;
+      index -= 1;
       continue;
     }
     if (!rawLine.trim()) {
@@ -5729,7 +5775,7 @@ function fetchNaturalVoice(text) {
     if (!response.ok || !String(response.headers.get("Content-Type") || "").startsWith("audio/")) {
       throw new Error(`Natural voice unavailable (${response.status}).`);
     }
-    return URL.createObjectURL(await response.blob());
+    return response.blob();
   });
   // Cache the promise so a prefetch and a play share one request; drop failures.
   naturalVoiceCache.set(key, request);
@@ -5737,7 +5783,7 @@ function fetchNaturalVoice(text) {
   if (naturalVoiceCache.size > 40) {
     const [oldestKey, oldest] = naturalVoiceCache.entries().next().value;
     naturalVoiceCache.delete(oldestKey);
-    oldest.then((url) => URL.revokeObjectURL(url)).catch(() => {});
+    oldest.catch(() => {});
   }
   return request;
 }
@@ -5760,9 +5806,10 @@ async function listenToMessage(button, text) {
     // Start the next clip in the background while this one plays.
     chunks.slice(0, 2).forEach((chunk) => fetchNaturalVoice(chunk).catch(() => {}));
     for (activeIndex = 0; activeIndex < chunks.length; activeIndex += 1) {
-      const url = await fetchNaturalVoice(chunks[activeIndex]);
+      const clip = await fetchNaturalVoice(chunks[activeIndex]);
       if (listenButton !== button) return;
       if (chunks[activeIndex + 1]) fetchNaturalVoice(chunks[activeIndex + 1]).catch(() => {});
+      const url = URL.createObjectURL(clip);
       const audio = new Audio(url);
       listenAudio = audio;
       let playbackFailed = false;
@@ -5771,12 +5818,16 @@ async function listenToMessage(button, text) {
         audio.addEventListener("error", () => { playbackFailed = true; resolve(); }, { once: true });
         audio.addEventListener("pause", resolve, { once: true });
       });
-      await audio.play();
-      setListenButtonState(button, "playing");
-      await finished;
-      if (listenButton !== button || listenAudio !== audio) return;
-      listenAudio = null;
-      if (playbackFailed) throw new Error("Audio playback stopped unexpectedly.");
+      try {
+        await audio.play();
+        setListenButtonState(button, "playing");
+        await finished;
+        if (listenButton !== button || listenAudio !== audio) return;
+        listenAudio = null;
+        if (playbackFailed) throw new Error("Audio playback stopped unexpectedly.");
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     }
     stopListening();
   } catch (error) {
@@ -5889,12 +5940,12 @@ async function downloadChatAudio(button) {
   if (status) { status.textContent = "Preparing audio…"; status.hidden = false; }
   try {
     const buffers = [];
-    for (const chunk of chunks) {
-      const url = await fetchNaturalVoice(chunk);
-      const response = await fetch(url);
-      if (!response.ok) throw new Error("Generated audio could not be read.");
-      buffers.push(await response.arrayBuffer());
+    for (let index = 0; index < chunks.length; index += 1) {
+      if (status) status.textContent = `Preparing audio · ${Math.round((index / chunks.length) * 100)}%`;
+      const clip = await fetchNaturalVoice(chunks[index]);
+      buffers.push(await clip.arrayBuffer());
     }
+    if (status) status.textContent = "Finalizing audio…";
     const wav = makeWavFromParts(buffers);
     button.dataset.readyUrl = URL.createObjectURL(wav);
     button.dataset.fileName = `dr-eco-audio-${new Date().toISOString().slice(0, 10)}.wav`;
