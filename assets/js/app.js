@@ -3614,6 +3614,12 @@ function appendChatMessage(text, kind) {
     download.title = "Download audio";
     download.innerHTML = downloadIconSvg();
     tools.append(download);
+    const audioStatus = document.createElement("span");
+    audioStatus.className = "chat-audio-download-status";
+    audioStatus.setAttribute("role", "status");
+    audioStatus.setAttribute("aria-live", "polite");
+    audioStatus.hidden = true;
+    tools.append(audioStatus);
   }
   article.append(tools);
   const avatar = document.createElement("span");
@@ -3643,54 +3649,125 @@ function appendChatMessage(text, kind) {
 
 let chatSessionId = "";
 let chatHistoryOwner = "";
+let chatHistoryLoaded = false;
+let chatHistoryLoadPromise = null;
+let chatHistorySaveTimer = 0;
+let chatHistorySaveQueue = Promise.resolve();
+let chatHistorySyncNoticeShown = false;
+let accountChatSessions = [];
 
-function chatHistoryStorageKey() {
-  const identity = currentStudent?.registration || currentStudent?.registrationNumber || currentStudent?.matricNumber
-    || S.user?.registration || S.user?.registrationNumber || S.user?.matricNumber || "guest";
-  const safeIdentity = String(identity).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "_").slice(0, 48);
-  return "foldBook.drEcoChatHistory." + (safeIdentity || "guest");
+function currentChatAccountId() {
+  return String(currentStudent?.registration || S.user?.registration || "").trim().toUpperCase();
+}
+
+function legacyChatHistoryKey(owner) {
+  const safe = String(owner || "guest").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "_").slice(0, 48);
+  return "foldBook.drEcoChatHistory." + (safe || "guest");
 }
 
 function readChatSessions() {
-  try {
-    const stored = JSON.parse(window.localStorage.getItem(chatHistoryStorageKey()) || "[]");
-    return Array.isArray(stored) ? stored.filter((session) => session && typeof session.id === "string" && Array.isArray(session.messages)).slice(0, 20) : [];
-  } catch (error) {
-    console.warn("Could not read saved Dr. Eco chats:", error.message);
-    return [];
-  }
+  return accountChatSessions;
 }
 
-function createChatSessionId() {
-  return window.crypto?.randomUUID?.() || (Date.now().toString(36) + Math.random().toString(36).slice(2, 9));
+function limitAccountChatSessions(value) {
+  if (!Array.isArray(value)) return [];
+  const sessions = [];
+  let totalBytes = 0;
+  for (const raw of value.slice(0, 20)) {
+    if (!raw || typeof raw.id !== "string" || !Array.isArray(raw.messages)) continue;
+    const messages = raw.messages.slice(-30).map((message) => ({
+      role: message?.role === "user" ? "user" : message?.role === "assistant" ? "assistant" : "",
+      text: typeof message?.text === "string" ? message.text.trim().slice(0, 3000) : "",
+    })).filter((message) => message.role && message.text);
+    if (!messages.length) continue;
+    const session = {
+      id: raw.id.slice(0, 80),
+      title: String(raw.title || "New conversation").trim().slice(0, 80) || "New conversation",
+      updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : Date.now(),
+      courseCode: String(raw.courseCode || "").trim().slice(0, 12).toUpperCase(),
+      topicCourse: String(raw.topicCourse || "").trim().slice(0, 80),
+      messages,
+    };
+    const byteLength = () => new Blob([JSON.stringify(session)]).size;
+    while (session.messages.length > 2 && totalBytes + byteLength() > 250000) session.messages.shift();
+    const size = byteLength();
+    if (totalBytes + size > 250000) break;
+    totalBytes += size;
+    sessions.push(session);
+  }
+  return sessions;
+}
+
+function scheduleAccountChatHistorySave() {
+  if (!chatHistoryOwner || !chatHistoryLoaded || chatHistoryOwner !== currentChatAccountId()) return;
+  if (chatHistorySaveTimer) window.clearTimeout(chatHistorySaveTimer);
+  chatHistorySaveTimer = window.setTimeout(() => {
+    chatHistorySaveTimer = 0;
+    void saveAccountChatHistory();
+  }, 650);
+}
+
+function saveAccountChatHistory({ keepalive = false } = {}) {
+  const owner = chatHistoryOwner;
+  if (!owner || !chatHistoryLoaded || owner !== currentChatAccountId()) return Promise.resolve(false);
+  const sessions = limitAccountChatSessions(accountChatSessions);
+  accountChatSessions = sessions;
+  const body = JSON.stringify({ action: "chat-history", operation: "save", sessions });
+  const run = async () => {
+    if (owner !== currentChatAccountId()) return false;
+    try {
+      const response = await fetch("/api/student/learning-profile", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body,
+        ...(keepalive && body.length < 60000 ? { keepalive: true } : {}),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Could not sync your chats.");
+      if (owner === chatHistoryOwner) accountChatSessions = limitAccountChatSessions(result.sessions || sessions);
+      chatHistorySyncNoticeShown = false;
+      return true;
+    } catch (error) {
+      console.warn("Could not sync Dr. Eco chat history:", error.message);
+      if (!chatHistorySyncNoticeShown && owner === chatHistoryOwner) {
+        chatHistorySyncNoticeShown = true;
+        showNotice("Chat history could not sync to your account. Check your connection and try again.");
+      }
+      return false;
+    }
+  };
+  const task = chatHistorySaveQueue.then(run, run);
+  chatHistorySaveQueue = task.catch(() => false);
+  return task;
 }
 
 function persistCurrentChatSession() {
-  if (!chatSessionId || typeof chatMessages === "undefined") return;
+  if (!chatSessionId || !chatHistoryOwner || !chatHistoryLoaded
+    || chatHistoryOwner !== currentChatAccountId() || typeof chatMessages === "undefined") return;
   const messages = [...chatMessages.querySelectorAll(".chat-message")]
     .map((article) => ({
       role: article.classList.contains("user-message") ? "user" : "assistant",
-      text: String(article.dataset.rawMessage || article.querySelector("p")?.textContent || "").trim().slice(0, 4000),
+      text: String(article.dataset.rawMessage || article.querySelector("p")?.textContent || "").trim().slice(0, 3000),
     }))
     .filter((message) => message.text && message.text !== "Dr. Eco is thinking…")
-    .slice(-40);
-  if (!messages.length) return;
+    .slice(-30);
+  if (!messages.some((message) => message.role === "user")) return;
   const firstUser = messages.find((message) => message.role === "user");
   const session = {
     id: chatSessionId,
-    title: firstUser?.text.replace(/\s+/g, " ").slice(0, 64) || "New conversation",
+    title: firstUser?.text.replace(/\s+/g, " ").slice(0, 80) || "New conversation",
     updatedAt: Date.now(),
     courseCode: chatCourseCode,
     topicCourse: chatTopicCourse,
     messages,
   };
-  const sessions = readChatSessions().filter((item) => item.id !== chatSessionId);
-  sessions.unshift(session);
-  try {
-    window.localStorage.setItem(chatHistoryStorageKey(), JSON.stringify(sessions.slice(0, 20)));
-  } catch (error) {
-    console.warn("Could not save Dr. Eco chat history:", error.message);
-  }
+  accountChatSessions = limitAccountChatSessions([session, ...readChatSessions().filter((item) => item.id !== chatSessionId)]);
+  scheduleAccountChatHistorySave();
+}
+
+function createChatSessionId() {
+  return window.crypto?.randomUUID?.() || (Date.now().toString(36) + Math.random().toString(36).slice(2, 9));
 }
 
 function renderSavedChatSession(session) {
@@ -3711,21 +3788,82 @@ function renderSavedChatSession(session) {
   persistCurrentChatSession();
 }
 
-function activateChatHistoryOwner() {
-  const owner = chatHistoryStorageKey();
-  if (chatHistoryOwner === owner && chatSessionId) return;
-  persistCurrentChatSession();
+async function activateChatHistoryOwner() {
+  const owner = currentChatAccountId();
+  if (owner === chatHistoryOwner && chatHistoryLoaded) return;
+  if (owner === chatHistoryOwner && chatHistoryLoadPromise) return chatHistoryLoadPromise;
+  if (chatHistoryOwner && chatHistoryLoaded) persistCurrentChatSession();
   chatHistoryOwner = owner;
-  const recent = readChatSessions()[0];
-  if (recent) {
-    renderSavedChatSession(recent);
-  } else {
-    chatSessionId = createChatSessionId();
-    chatConversationHistory = [{ role: "assistant", text: CHAT_GREETING }];
-    chatMessages.replaceChildren();
-    appendChatMessage(CHAT_GREETING, "assistant");
-    persistCurrentChatSession();
-  }
+  chatHistoryLoaded = !owner;
+  chatHistoryLoadPromise = null;
+  accountChatSessions = [];
+  chatSessionId = createChatSessionId();
+  chatConversationHistory = [{ role: "assistant", text: CHAT_GREETING }];
+  chatMessages.replaceChildren();
+  appendChatMessage(CHAT_GREETING, "assistant");
+  if (!owner) return;
+  const requestOwner = owner;
+  const input = document.querySelector("#chatInput");
+  const composerControls = [...(document.querySelector("#chatForm")?.querySelectorAll("button, input, textarea") || [])];
+  composerControls.forEach((control) => { control.disabled = true; });
+  if (input) input.placeholder = "Loading your account chats…";
+  const legacyKey = legacyChatHistoryKey(owner);
+  const promise = (async () => {
+    try {
+      const response = await fetch("/api/student/learning-profile", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ action: "chat-history", operation: "load" }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Could not load your chats.");
+      if (chatHistoryOwner !== requestOwner || currentChatAccountId() !== requestOwner) return;
+      let legacySessions = [];
+      try {
+        legacySessions = limitAccountChatSessions(JSON.parse(window.localStorage.getItem(legacyKey) || "[]"));
+      } catch { /* Ignore damaged history left by the previous device-only version. */ }
+      const serverSessions = limitAccountChatSessions(result.sessions);
+      const existingIds = new Set(serverSessions.map((session) => session.id));
+      accountChatSessions = limitAccountChatSessions([
+        ...serverSessions,
+        ...legacySessions.filter((session) => !existingIds.has(session.id)),
+      ].sort((a, b) => b.updatedAt - a.updatedAt));
+      chatHistoryLoaded = true;
+      const recent = readChatSessions()[0];
+      if (recent) renderSavedChatSession(recent);
+      else {
+        chatSessionId = createChatSessionId();
+        chatConversationHistory = [{ role: "assistant", text: CHAT_GREETING }];
+        chatMessages.replaceChildren();
+        appendChatMessage(CHAT_GREETING, "assistant");
+      }
+      if (legacySessions.length) {
+        const migrated = await saveAccountChatHistory();
+        if (migrated && chatHistoryOwner === requestOwner) {
+          window.localStorage.removeItem(legacyKey);
+          window.localStorage.removeItem("foldBook.drEcoChatHistory.guest");
+        }
+      }
+    } catch (error) {
+      if (chatHistoryOwner === requestOwner) {
+        console.warn("Could not load Dr. Eco account chat history:", error.message);
+        chatHistoryLoaded = false;
+        if (!chatHistorySyncNoticeShown) {
+          chatHistorySyncNoticeShown = true;
+          showNotice("Your account chats could not load. Check your connection and reopen Dr. Eco chat.");
+        }
+      }
+    } finally {
+      if (chatHistoryOwner === requestOwner) {
+        composerControls.forEach((control) => { control.disabled = false; });
+        if (input) input.placeholder = "Message Dr. Eco…";
+        chatHistoryLoadPromise = null;
+      }
+    }
+  })();
+  chatHistoryLoadPromise = promise;
+  return promise;
 }
 
 function renderChatHistoryList() {
@@ -3736,7 +3874,7 @@ function renderChatHistoryList() {
   if (!sessions.length) {
     const empty = document.createElement("p");
     empty.className = "chat-history-empty";
-    empty.textContent = "Your conversations will appear here.";
+    empty.textContent = "Your account conversations will appear here.";
     list.append(empty);
     return;
   }
@@ -3777,10 +3915,15 @@ document.querySelector("#chatHistoryNew")?.addEventListener("click", () => {
 document.querySelector("#chatHistoryLayer")?.addEventListener("click", (event) => {
   if (event.target.id === "chatHistoryLayer") event.currentTarget.hidden = true;
 });
-window.addEventListener("pagehide", persistCurrentChatSession);
+window.addEventListener("pagehide", () => {
+  persistCurrentChatSession();
+  if (chatHistorySaveTimer) window.clearTimeout(chatHistorySaveTimer);
+  chatHistorySaveTimer = 0;
+  void saveAccountChatHistory({ keepalive: true });
+});
 
 function resetChatConversation() {
-  saveCurrentChatSession();
+  persistCurrentChatSession();
   chatSessionId = createChatSessionId();
   chatConversationHistory = [{ role: "assistant", text: CHAT_GREETING }];
   pendingStudyChat = null;
@@ -5701,12 +5844,37 @@ function makeWavFromParts(buffers) {
 
 async function downloadChatAudio(button) {
   const article = button.closest(".chat-message");
+  const status = article?.querySelector(".chat-audio-download-status");
+  if (button.dataset.readyUrl) {
+    const link = document.createElement("a");
+    link.href = button.dataset.readyUrl;
+    link.download = button.dataset.fileName || "dr-eco-audio.wav";
+    link.rel = "noopener";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    if (status) {
+      status.textContent = "Audio saved.";
+      window.setTimeout(() => { status.hidden = true; }, 4500);
+    }
+    const readyUrl = button.dataset.readyUrl;
+    delete button.dataset.readyUrl;
+    delete button.dataset.fileName;
+    button.title = "Download audio";
+    button.setAttribute("aria-label", "Download this answer as audio");
+    window.setTimeout(() => URL.revokeObjectURL(readyUrl), 30000);
+    return;
+  }
   const text = article?.dataset.rawMessage || article?.querySelector("p")?.textContent || "";
   const chunks = splitForSpeech(text);
-  if (!chunks.length || chunks.length > 16) return;
+  if (!chunks.length || chunks.length > 16) {
+    if (status) { status.textContent = "This answer is too long to export as one audio file."; status.hidden = false; }
+    return;
+  }
   button.disabled = true;
   button.setAttribute("aria-busy", "true");
   button.title = "Preparing audio…";
+  if (status) { status.textContent = "Preparing audio…"; status.hidden = false; }
   try {
     const buffers = [];
     for (const chunk of chunks) {
@@ -5716,21 +5884,19 @@ async function downloadChatAudio(button) {
       buffers.push(await response.arrayBuffer());
     }
     const wav = makeWavFromParts(buffers);
-    const url = URL.createObjectURL(wav);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `dr-eco-audio-${new Date().toISOString().slice(0, 10)}.wav`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-  } catch {
-    button.title = "Audio unavailable · tap to retry";
-    window.setTimeout(() => { button.title = "Download audio"; }, 2000);
+    button.dataset.readyUrl = URL.createObjectURL(wav);
+    button.dataset.fileName = `dr-eco-audio-${new Date().toISOString().slice(0, 10)}.wav`;
+    button.title = "Tap again to save audio";
+    button.setAttribute("aria-label", "Audio ready. Tap again to save");
+    if (status) status.textContent = "Audio ready. Tap the download icon again to save it.";
+  } catch (error) {
+    button.title = "Tap to retry audio";
+    button.setAttribute("aria-label", "Audio could not be prepared. Retry download");
+    if (status) status.textContent = "Audio could not be prepared. Tap the icon to try again.";
+    console.warn("Could not prepare Dr. Eco audio export:", error.message);
   } finally {
     button.disabled = false;
     button.removeAttribute("aria-busy");
-    if (button.title === "Preparing audio…") button.title = "Download audio";
   }
 }
 
