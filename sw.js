@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "foldbook-shell-v32";
+const CACHE_NAME = "foldbook-shell-v33";
 const SHELL_FILES = [
   "/",
   "/index.html",
