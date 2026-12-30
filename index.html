@@ -765,6 +765,20 @@
           <section class="admin-view-panel" id="adminView-students" hidden>
             <h2>Student Records</h2>
             <p>Consented WhatsApp contacts, current streaks and last activity.</p>
+            <section class="admin-recovery-email-card" aria-labelledby="adminRecoveryEmailHeading">
+              <h3 id="adminRecoveryEmailHeading">Set a student’s recovery email</h3>
+              <p>For a student who is locked out, confirm their identity first, then save the email they’ll use to receive a password reset code.</p>
+              <form id="adminRecoveryEmailForm" class="admin-recovery-email-form">
+                <label>JAMB or matric number
+                  <input id="adminRecoveryRegistration" type="text" autocomplete="off" required maxlength="24" placeholder="Enter the student’s registration number">
+                </label>
+                <label>Recovery email
+                  <input id="adminRecoveryEmail" type="email" autocomplete="email" required maxlength="254" placeholder="student@example.com">
+                </label>
+                <button type="submit" class="results-submit">Save recovery email</button>
+              </form>
+              <p id="adminRecoveryEmailStatus" class="admin-material-status" role="status" aria-live="polite"></p>
+            </section>
             <button type="button" class="results-submit" id="loadStudentRecords">Load Student Records</button>
             <p id="studentRecordsStatus" class="admin-material-status" role="status" aria-live="polite"></p>
             <div class="results-table-wrap"><table class="results-table"><thead><tr><th>Name</th><th>Registration</th><th>WhatsApp</th><th>Streak</th><th>Active Days</th><th>Last Activity</th></tr></thead><tbody id="studentRecords"></tbody></table></div>
