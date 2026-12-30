@@ -8152,6 +8152,34 @@ saveCatalogCourseButton.addEventListener("click", async () => {
   }
 });
 
+const adminRecoveryEmailForm = document.querySelector("#adminRecoveryEmailForm");
+adminRecoveryEmailForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const status = document.querySelector("#adminRecoveryEmailStatus");
+  const registration = document.querySelector("#adminRecoveryRegistration").value.trim();
+  const email = document.querySelector("#adminRecoveryEmail").value.trim();
+  const submitButton = adminRecoveryEmailForm.querySelector('button[type="submit"]');
+  if (!S.isAdmin) {
+    showAccessRestrictedNotice();
+    return;
+  }
+  submitButton.disabled = true;
+  status.textContent = "Saving recovery email…";
+  try {
+    await requestAdminApi("/api/admin/student-records", {
+      action: "set-recovery-email",
+      registration,
+      email,
+    });
+    status.textContent = "Recovery email saved. The student can now request a reset code with this email.";
+    adminRecoveryEmailForm.reset();
+  } catch (error) {
+    status.textContent = error.message || "Could not save the recovery email.";
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
 async function loadStudentRecords() {
   const status = document.querySelector("#studentRecordsStatus");
   const tableBody = document.querySelector("#studentRecords");
