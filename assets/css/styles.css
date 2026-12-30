@@ -2843,3 +2843,18 @@ body.host-mode .admin-portal-content { max-width: 900px; width: 100%; margin: 0 
 #chat .eco-markdown-table th { background: var(--fb-color-surface-2); color: var(--fb-color-lime); font-weight: 750; white-space: nowrap; }
 #chat .eco-markdown-table tbody tr:last-child td { border-bottom: 0; }
 @media (max-width: 520px) { #chat .eco-markdown-table { min-width: 380px; font-size: 13px; } }
+
+
+/* Admin recovery email setup */
+.admin-recovery-email-card { margin: 20px 0 24px; padding: 16px; border: 1px solid var(--border-light); background: var(--bg); }
+.admin-recovery-email-card h3 { margin: 0 0 7px; font-size: 15px; }
+.admin-recovery-email-card > p:not(.admin-material-status) { margin: 0 0 14px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.admin-recovery-email-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; }
+.admin-recovery-email-form label { display: grid; gap: 7px; color: var(--muted); font-size: 11px; }
+.admin-recovery-email-form input { width: 100%; min-width: 0; min-height: 42px; padding: 0 11px; border: 1px solid var(--border-light); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
+.admin-recovery-email-form .results-submit { min-height: 42px; margin: 0; }
+.admin-recovery-email-card .admin-material-status { margin-top: 10px; }
+@media (max-width: 640px) {
+  .admin-recovery-email-form { grid-template-columns: 1fr; }
+  .admin-recovery-email-form .results-submit { width: 100%; }
+}
